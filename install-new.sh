@@ -316,7 +316,7 @@
     if [[ ("$BTC" == "y" || "$BTC" == "Y") ]]; then
     sudo sed -i 's/CFLAGS += -DNO_EXCHANGE/#CFLAGS += -DNO_EXCHANGE/' $HOME/yiimp/stratum/Makefile
     fi
-    hide_output make -j$((`nproc`+1))
+    make -j$((`nproc`+1))
 
     hide_output sudo update-alternatives --set gcc /usr/bin/gcc-11 
     hide_output sudo update-alternatives --set g++ /usr/bin/g++-11 
@@ -893,8 +893,8 @@
 
     # Import sql dump
 	###sudo zcat yiimp-import.sql.gz | sudo mysql -u root -p=${rootpasswd} yiimpfrontend
-    sudo zcat sql/2024-03-06-complete_export.sql.gz | mysql -u root -p=${rootpasswd} yiimpfrontend
-	for f in sql/2024-*.sql sql/2025-*.sql sql/2026-*.sql; do
+    sudo zcat 2024-03-06-complete_export.sql.gz | mysql -u root -p=${rootpasswd} yiimpfrontend
+	for f in 2024-*.sql 2025-*.sql 2026-*.sql; do
     mysql -u root -p=${rootpasswd} yiimpfrontend < "$f"
 done
     echo -e "$GREEN Done...$COL_RESET"
