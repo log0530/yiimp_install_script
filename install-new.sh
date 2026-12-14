@@ -93,7 +93,6 @@
     read -e -p "Enter the name of your pool (a general name, not the domain, e.g., Saltpool: " poolname
     read -e -p "Enter support email (e.g. admin@example.com): " EMAIL
     read -e -p "Set Pool to AutoExchange? i.e. mine any coin with BTC address? [y/N]: " BTC
-    read -e -p "Please enter a new location for /site/AdminPanel, if required. This is to customize the Admin Panel entrance url (e.g. myControlPanel): " admin_panel
     read -e -p "Public IP of the system you will use to access the admin panel from (IP of YOUR PC/internet connection, NOT the VPS, NOT a private IP): " Public
     read -e -p "Install Fail2ban? [Y/n]: " install_fail2ban
     read -e -p "Install UFW and configure ports? [Y/n]: " UFW
@@ -162,15 +161,12 @@
     fi
     hide_output sudo apt -y update
 
-    if [[ ("$DISTRO" == "22") ]]; then
+
     apt_install php8.2-fpm php8.2-opcache php8.2 php8.2-common php8.2-gd php8.2-mysql php8.2-imap php8.2-cli \
     php8.2-cgi php-pear imagemagick libruby php8.2-curl php8.2-intl php8.2-pspell mcrypt\
     recode php8.2-sqlite3 php8.2-tidy php8.2-xmlrpc php8.2-xsl memcached php-imagick php-php-gettext php8.2-zip php8.2-mbstring \
     libpsl-dev libnghttp2-dev php8.2-memcache php8.2-memcached net-tools
-    else  
-     echo -e "$RED Aborting, wrong O/S. Must be Ubuntu 22.04."
-     exit 1
-    fi
+
 
     hide_output sudo update-alternatives --set php /usr/bin/php8.2
     
@@ -294,7 +290,7 @@
     # Compile Blocknotify
     echo -e "Compiling Blocknotify"
     cd ~
-    hide_output git clone https://github.com/log0530/00769.git yiimp
+    hide_output git clone https://github.com/tpfuemp/yiimp.git yiimp
     cd $HOME/yiimp/blocknotify
     sudo sed -i 's/tu8tu5/'$blckntifypass'/' blocknotify.cpp
     hide_output make -j$((`nproc`+1))
@@ -316,8 +312,6 @@
     hide_output make -C algos
     hide_output make -C sha3
     hide_output make -C iniparser
-    cd secp256k1
-    hide_output chmod +x autogen.sh && hide_output ./autogen.sh && hide_output ./configure --enable-experimental --enable-module-ecdh --with-bignum=no --enable-endomorphism && hide_output make
     cd $HOME/yiimp/stratum/
     if [[ ("$BTC" == "y" || "$BTC" == "Y") ]]; then
     sudo sed -i 's/CFLAGS += -DNO_EXCHANGE/#CFLAGS += -DNO_EXCHANGE/' $HOME/yiimp/stratum/Makefile
@@ -899,7 +893,10 @@
 
     # Import sql dump
 	###sudo zcat yiimp-import.sql.gz | sudo mysql -u root -p=${rootpasswd} yiimpfrontend
-    sudo zcat yiimp-import.sql.gz | sudo mysql --defaults-group-suffix=host1 --defaults-file=/${whoami}/.my.cnf
+    sudo zcat sql/2024-03-06-complete_export.sql.gz | mysql -u root -p=${rootpasswd} yiimpfrontend
+	for f in sql/2024-*.sql sql/2025-*.sql sql/2026-*.sql; do
+    mysql -u root -p=${rootpasswd} yiimpfrontend < "$f"
+done
     echo -e "$GREEN Done...$COL_RESET"
 
     # Oh the humanity!
@@ -918,110 +915,186 @@
     echo '
     <?php
     ini_set('"'"'date.timezone'"'"', '"'"''"${TIME}"''"'"');
-    define('"'"'YAAMP_LOGS'"'"', '"'"'/var/log/yiimp'"'"');
-    define('"'"'YAAMP_HTDOCS'"'"', '"'"'/var/web'"'"');
 
-    define('"'"'YAAMP_BIN'"'"', '"'"'/var/bin'"'"');
-
+// ── Database ──────────────────────────────────────────────────────────────
     define('"'"'YAAMP_DBHOST'"'"', '"'"'localhost'"'"');
     define('"'"'YAAMP_DBNAME'"'"', '"'"'yiimpfrontend'"'"');
     define('"'"'YAAMP_DBUSER'"'"', '"'"'panel'"'"');
     define('"'"'YAAMP_DBPASSWORD'"'"', '"'"''"${password}"''"'"');
+	
+// ── Paths (inside the container) ──────────────────────────────────────────	
+    define('"'"'YAAMP_LOGS'"'"', '"'"'/var/log/yiimp'"'"');
+    define('"'"'YAAMP_HTDOCS'"'"', '"'"'/var/web'"'"');
+    define('"'"'YAAMP_BIN'"'"', '"'"'/var/bin'"'"');
 
-    define('"'"'YAAMP_PRODUCTION'"'"', true);
-    define('"'"'YAAMP_RENTAL'"'"', false);
-
-    define('"'"'YAAMP_LIMIT_ESTIMATE'"'"', false);
-
-    define('"'"'YAAMP_FEES_SOLO'"'"', 0.5);
-
-    define('"'"'YAAMP_FEES_MINING'"'"', 0.5);
-    define('"'"'YAAMP_FEES_EXCHANGE'"'"', 2);
-    define('"'"'YAAMP_FEES_RENTING'"'"', 2);
-    define('"'"'YAAMP_TXFEE_RENTING_WD'"'"', 0.002);
-
-    define('"'"'YAAMP_PAYMENTS_FREQ'"'"', 2*60*60);
-	define('"'"'YAAMP_CLEARS_DELAY'"'"', 5*60);
-    define('"'"'YAAMP_PAYMENTS_MINI'"'"', 0.001);
-
-    define('"'"'YAAMP_ALLOW_EXCHANGE'"'"', false);
-    define('"'"'YIIMP_PUBLIC_EXPLORER'"'"', true);
-    define('"'"'YIIMP_PUBLIC_BENCHMARK'"'"', false);
-
-    define('"'"'YIIMP_FIAT_ALTERNATIVE'"'"', '"'"'USD'"'"'); // USD is main
-    define('"'"'YAAMP_USE_NICEHASH_API'"'"', false);
-
-    define('"'"'YAAMP_BTCADDRESS'"'"', '"'"'16uNjqH5yqY4JaMTHtzddAHP2PfXYTGjhV'"'"');
-
+// ── Site ──────────────────────────────────────────────────────────────────	
     define('"'"'YAAMP_SITE_URL'"'"', '"'"''"${server_name}"''"'"');
     define('"'"'YAAMP_STRATUM_URL'"'"', YAAMP_SITE_URL); // change if your stratum server is on a different host
     define('"'"'YAAMP_SITE_NAME'"'"', '"'"''"${poolname}"''"'"');
+    define('"'"'YIIMP_DEFAULT_ALGO'"'"',     '"'"'scrypt'"'"');
+    define('"'"'YIIMP_FIAT_ALTERNATIVE'"'"', '"'"'EUR'"'"');             // base fiat currency shown next to BTC prices
+    define('"'"'YIIMP_PRODUCTION'"'"',  '"'"'true'"'"');
+    define('"'"'YIIMP_USE_NGINX'"'"',   '"'"'false'"'"');	
+	
+// ── Admin ─────────────────────────────────────────────────────────────────
     define('"'"'YAAMP_ADMIN_EMAIL'"'"', '"'"''"${EMAIL}"''"'"');
-    define('"'"'YAAMP_ADMIN_IP'"'"', '"'"''"${Public}"''"'"'); // samples: "80.236.118.26,90.234.221.11" or "10.0.0.1/8"
     define('"'"'YAAMP_ADMIN_USER'"'"', '"'"'admin'"'"');
     define('"'"'YAAMP_ADMIN_PASS'"'"', '"'"''"${adminpasswd}"''"'"');	
+    define('"'"'YAAMP_ADMIN_IP'"'"', '"'"''"${Public}"''"'"');               // restrict admin to IP(s): "1.2.3.4" or "10.0.0.0/8"
+    define('"'"'YIIMP_ADMIN_WEBCONSOLE'"'"', '"'"'true'"'"');
+    define('"'"'YIIMP_ADMIN_LOGIN'"'"',     '"'"'true'"'"');	
 	
-    define('"'"'YAAMP_ADMIN_LOGIN'"'"', true);
-    define('"'"'YAAMP_ADMIN_WEBCONSOLE'"'"', true);
-    define('"'"'YAAMP_CREATE_NEW_COINS'"'"', false);
-    define('"'"'YAAMP_NOTIFY_NEW_COINS'"'"', false);
+	
+// ── Payments ──────────────────────────────────────────────────────────────
+    define('"'"'YIIMP_FEES_SOLO'"'"',          '"'"'1'"'"');               // % fee on solo-mined blocks
+    define('"'"'YIIMP_FEES_MINING'"'"',        '"'"'0.5'"'"');             // % fee on shared-pool blocks
+    define('"'"'YIIMP_FEES_EXCHANGE'"'"',      '"'"'1"'"');               // % fee deducted when setting coin price
+    define('"'"'YIIMP_PAYMENTS_FREQ'"'"',      '"'"'3*60*60'"'"');         // seconds between payout cycles
+    define('"'"'YIIMP_PAYMENTS_MINI'"'"',     '"'"'1'"'"');           // minimum payout amount (BTC)
 
-    define('"'"'YAAMP_DEFAULT_ALGO'"'"', '"'"'all'"'"');
+// ── Features ─────────────────────────────────────────────────────────────
+    define('"'"'YIIMP_ALLOW_EXCHANGE'"'"',   '"'"'false'"'"');             // enable multi-coin auto-exchange
+    define('"'"'YIIMP_RENTAL'"'"',          '"'"'false'"'"');             // enable hash-power renting (pool rents OUT to external renters)
+    define('"'"'YIIMP_LIMIT_ESTIMATE'"'"',   '"'"'false'"'"');             // cap estimate at 1.5× 24h average
 
-    define('"'"'YAAMP_USE_NGINX'"'"', true);
+// ── Renting (only relevant when YIIMP_RENTAL = true) ─────────────────────
+    define('"'"'YIIMP_FEES_RENTING'"'"',      '"'"'2'"'"');               // % fee charged to renters per share
+    define('"'"'YIIMP_TXFEE_RENTING_WD'"'"',   '"'"'0.002'"'"');           // BTC tx fee deducted on renter withdrawal
+    define('"'"'YIIMP_CREATE_NEW_COINS'"'"', '"'"'false'"'"');              // auto-create coin records from market data
+    define('"'"'YIIMP_NOTIFY_NEW_COINS'"'"', '"'"'false'"'"');
+    define('"'"'YIIMP_PUBLIC_EXPLORER'"'"',  '"'"'true'"'"');
+    define('"'"'YIIMP_PUBLIC_BENCHMARK'"'"', '"'"'false'"'"');
 
-    // Exchange public keys (private keys are in a separate config file)
-    define('"'"'EXCH_BINANCE_KEY'"'"', '"'"''"'"');
+// Optional: wallet API extensions
+    // define('"'"'YIIMP_API_PAYOUTS'"'"',      '"'"'false'"'"');          // expose payouts in /api/walletEx
+    // define('"'"'YIIMP_API_PAYOUTS_PERIOD'"'"', '"'"'24*60*60'"'"');      // payout history window (seconds)
 
-    define('"'"'EXCH_EXBITRON_KEY'"'"', '"'"''"'"');
+// ── Pool BTC address (used in cold-wallet distribution) ───────────────────
+    define('"'"'YIIMP_BTCADDRESS'"'"', '"'"''"'"');
 
-    define('"'"'EXCH_HITBTC_KEY'"'"', '"'"''"'"');
+// ── NiceHash (pool buys hash power FROM NiceHash) ─────────────────────────
+// Uses NiceHash REST API v2 — three credentials required.
+// See docs/migration_plan_yii2.md for NicehashService configuration.
+    define('"'"'YIIMP_USE_NICEHASH_API'"'"',   '"'"'false'"'"');
+    // define('"'"'NICEHASH_API_KEY'"'"',       '"'"'your-api-key-uuid'"'"');      // v2 API key UUID
+    // define('"'"'NICEHASH_API_SECRET'"'"',    '"'"'your-hmac-signing-secret'"'"'); // v2 — different from API key
+    // define('"'"'NICEHASH_ORG_ID'"'"',        '"'"'your-organisation-uuid'"'"');   // v2 — from account settings
+    // define('"'"'NICEHASH_DEPOSIT'"'"',       '"'"''"'"');          // BTC address that receives mining rewards
+    // define('"'"'NICEHASH_DEPOSIT_AMOUNT'"'"', '"'"'0.01'"'"');      // BTC per order
+    // define('"'"'NICEHASH_MARKET'"'"',       '"'"'EU'"'"');        // EU | EU_N | USA | USA_E
+    // define('"'"'NICEHASH_POOL_HOST'"'"',     '"'"''"${server_name}"''"'"'); // stratum hostname sent to NiceHash
 
-    define('"'"'EXCH_KRAKEN_KEY'"'"', '"'"''"'"');
+// ── Database backup ───────────────────────────────────────────────────────
+    define('"'"'YIIMP_MYSQLDUMP_USER'"'"', '"'"'root'"'"');
+    define('"'"'YIIMP_MYSQLDUMP_PASS'"'"', '"'"'PASS'"'"');
 
-    define('"'"'EXCH_POLONIEX_KEY'"'"', '"'"''"'"');
+// ── GitHub (coin wallet version scanning) ────────────────────────────────
+    define('"'"'GITHUB_ACCESSTOKEN'"'"', '"'"'<github-username>:<personal-access-token>'"'"');
 
-    define('"'"'EXCH_SAFETRADE_KEY'"'"', '"'"''"'"');
+// ─────────────────────────────────────────────────────────────────────────
+// Backward-compatible aliases for web/ (Yii 1.1 legacy code).
+// The Yii1 codebase uses YAAMP_ names; these shims keep it working.
+// Edit the YIIMP_ values above — do not change anything below this line.
+// ─────────────────────────────────────────────────────────────────────────
+    define('"'"'YAAMP_LOGS'"'"',             YIIMP_LOGS);
+    define('"'"'YAAMP_HTDOCS'"'"',          YIIMP_HTDOCS);
+    define('"'"'YAAMP_BIN'"'"',              YIIMP_BIN);
+    define('"'"'YAAMP_DBHOST'"'"',          YIIMP_DBHOST);
+    define('"'"'YAAMP_DBNAME'"'"',          YIIMP_DBNAME);
+    define('"'"'YAAMP_DBUSER'"'"',         YIIMP_DBUSER);
+    define('"'"'YAAMP_DBPASSWORD'"'"',       YIIMP_DBPASSWORD);
+    define('"'"'YAAMP_SITE_URL'"'"',         YIIMP_SITE_URL);
+    define('"'"'YAAMP_STRATUM_URL'"'"',      YIIMP_STRATUM_URL);
+    define('"'"'YAAMP_SITE_NAME'"'"',       YIIMP_SITE_NAME);
+    define('"'"'YAAMP_PRODUCTION'"'"',       YIIMP_PRODUCTION);
+    define('"'"'YAAMP_RENTAL'"'"',           YIIMP_RENTAL);
+    define('"'"'YAAMP_LIMIT_ESTIMATE'"'"',   YIIMP_LIMIT_ESTIMATE);
+    define('"'"'YAAMP_FEES_SOLO'"'"',      YIIMP_FEES_SOLO);
+    define('"'"'YAAMP_FEES_MINING'"'"',      YIIMP_FEES_MINING);
+    define('"'"'YAAMP_FEES_EXCHANGE'"'"',    YIIMP_FEES_EXCHANGE);
+    define('"'"'YAAMP_FEES_RENTING'"'"',     YIIMP_FEES_RENTING);
+    define('"'"'YAAMP_TXFEE_RENTING_WD'"'"', YIIMP_TXFEE_RENTING_WD);
+    define('"'"'YAAMP_PAYMENTS_FREQ'"'"',    YIIMP_PAYMENTS_FREQ);
+    define('"'"'YAAMP_PAYMENTS_MINI'"'"',    YIIMP_PAYMENTS_MINI);
+    define('"'"'YAAMP_ALLOW_EXCHANGE'"'"',   YIIMP_ALLOW_EXCHANGE);
+    define('"'"'YAAMP_BTCADDRESS'"'"',       YIIMP_BTCADDRESS);
+    define('"'"'YAAMP_ADMIN_EMAIL'"'"',      YIIMP_ADMIN_EMAIL);
+    define('"'"'YAAMP_ADMIN_USER'"'"',       YIIMP_ADMIN_USER);
+    define('"'"'YAAMP_ADMIN_PASS'"'"',       YIIMP_ADMIN_PASS);
+    define('"'"'YAAMP_ADMIN_IP'"'"',        YIIMP_ADMIN_IP);
+    define('"'"'YAAMP_ADMIN_WEBCONSOLE'"'"', YIIMP_ADMIN_WEBCONSOLE);
+    define('"'"'YAAMP_CREATE_NEW_COINS'"'"', YIIMP_CREATE_NEW_COINS);
+    define('"'"'YAAMP_NOTIFY_NEW_COINS'"'"', YIIMP_NOTIFY_NEW_COINS);
+    define('"'"'YAAMP_DEFAULT_ALGO'"'"',     YIIMP_DEFAULT_ALGO);
+    define('"'"'YAAMP_USE_NGINX'"'"',       YIIMP_USE_NGINX);
+    define('"'"'YAAMP_USE_NICEHASH_API'"'"', YIIMP_USE_NICEHASH_API);
 
-    define('"'"'EXCH_YOBIT_KEY'"'"', '"'"''"'"');
+// ─────────────────────────────────────────────────────────────────────────
+// SMTP (for admin notifications and payout alerts)
+// ─────────────────────────────────────────────────────────────────────────
+    define('"'"'SMTP_HOST'"'"',         '"'"'mail.example.com'"'"');
+    define('"'"'SMTP_PORT'"'"',        '"'"'587'"'"');
+    define('"'"'SMTP_USEAUTH'"'"',      '"'"'ture'"'"');
+    define('"'"'SMTP_USERNAME'"'"',     '"'"'pool@example.com'"'"');
+    define('"'"'SMTP_PASSWORD'"'"',     '"'"'smtp-password'"'"');
+    define('"'"'SMTP_DEFAULT_FROM'"'"', '"'"'pool@example.com'"'"');
+    define('"'"'SMTP_DEFAULT_HELO'"'"', '"'"'pool@example.com'"'"');
 
-    define('"'"'EXCH_NESTEX_KEY'"'"', '"'"''"'"');
+// ─────────────────────────────────────────────────────────────────────────
+// Exchange API keys (leave empty on public-facing instances)
+// Required only for auto-exchange and coin-selling features.
+// ─────────────────────────────────────────────────────────────────────────
+    define('"'"'EXCH_BINANCE_KEY'"'"',     '"'"''"'"');
+    define('"'"'EXCH_BINANCE_SECRET'"'"',  '"'"''"'"');
+    define('"'"'EXCH_CEXIO_SECRET'"'"',    '"'"''"'"');
+    define('"'"'EXCH_EXBITRON_KEY'"'"',    '"'"''"'"');
+    define('"'"'EXCH_HITBTC_KEY'"'"',     '"'"''"'"');
+    define('"'"'EXCH_HITBTC_SECRET'"'"',   '"'"''"'"');
+    define('"'"'EXCH_KRAKEN_KEY'"'"',     '"'"''"'"');
+    define('"'"'EXCH_KRAKEN_SECRET'"'"',   '"'"''"'"');
+    define('"'"'EXCH_KUCOIN_SECRET'"'"',   '"'"''"'"');
+    define('"'"'EXCH_POLONIEX_KEY'"'"',    '"'"''"'"');
+    define('"'"'EXCH_POLONIEX_SECRET'"'"', '"'"''"'"');
+    define('"'"'EXCH_SAFETRADE_KEY'"'"',   '"'"''"'"');
+    define('"'"'EXCH_SAFETRADE_SECRET'"'"','"'"''"'"');
+    define('"'"'EXCH_YOBIT_KEY'"'"',      '"'"''"'"');
+    define('"'"'EXCH_YOBIT_SECRET'"'"',    '"'"''"'"');
+    define('"'"'EXCH_NONKYC_KEY'"'"',      '"'"''"'"');
+    define('"'"'EXCH_NONKYC_SECRET'"'"',   '"'"''"'"');
+    define('"'"'EXCH_NESTEX_KEY'"'"',     '"'"''"'"');
+    define('"'"'EXCH_NESTEX_SECRET'"'"',   '"'"''"'"');
+    define('"'"'EXCH_AUTO_WITHDRAW'"'"', 0.3);   // auto-withdraw to cold wallet when BTC balance exceeds this
 
-    // Automatic withdraw to Yaamp btc wallet if btc balance > 0.3
-    define('"'"'EXCH_AUTO_WITHDRAW'"'"', 0.3);
+// ─────────────────────────────────────────────────────────────────────────
+// Advanced / optional
+// ─────────────────────────────────────────────────────────────────────────
 
-    // nicehash keys deposit account & amount to deposit at a time
-    define('"'"'NICEHASH_API_KEY'"'"','"'"'xxxx'"'"');
-    define('"'"'NICEHASH_API_ID'"'"','"'"'xxxx'"'"');
-    define('"'"'NICEHASH_DEPOSIT'"'"','"'"'xxxx'"'"');
-    define('"'"'NICEHASH_DEPOSIT_AMOUNT'"'"','"'"'0.01'"'"');
+// Cold-wallet distribution on each BTC payout cycle (wallet address => share %)
+    $cold_wallet_table = [
+    //  '1YourColdWalletAddressHere' => 0.10,   // 10%
+];
 
-    $cold_wallet_table = array(
-	'"'"'16uNjqH5yqY4JaMTHtzddAHP2PfXYTGjhV'"'"' => 0.10,
-    );
-
-    // Sample fixed pool fees
-    $configFixedPoolFees = array(
+// Per-algo pool fee overrides (% — overrides YIIMP_FEES_MINING for specific algos)
+    $configFixedPoolFees = [
         '"'"'zr5'"'"' => 2.0,
         '"'"'scrypt'"'"' => 2.0,
         '"'"'sha256'"'"' => 5.0,
-     );
+];
 
-     // Sample fixed pool fees solo
-    $configFixedPoolFeesSolo = array(
+// Per-algo solo fee overrides (% — overrides YIIMP_FEES_SOLO)
+    $configFixedPoolFeesSolo = [
         '"'"'zr5'"'"' => 2.0,
         '"'"'scrypt'"'"' => 2.0,
         '"'"'sha256'"'"' => 5.0,
+];
 
-    );
-
-    // Sample custom stratum ports
-    $configCustomPorts = array(
+// Custom stratum port overrides (algo => port)
+    $configCustomPorts = [
     //	'"'"'x11'"'"' => 7000,
-    );
+];
 
-    // mBTC Coefs per algo (default is 1.0)
-    $configAlgoNormCoef = array(
+// mBTC profitability normalisation coefficients (default 1.0)
+$configAlgoNormCoef = [
     //	'"'"'x11'"'"' => 5.0,
     );
     ' | sudo -E tee /var/web/serverconfig.php >/dev/null 2>&1
